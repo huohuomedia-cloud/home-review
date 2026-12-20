@@ -543,6 +543,7 @@ function followScreen(){
  orient();addEventListener('resize',orient);screen.orientation?.addEventListener?.('change',orient)
 }
 
+const hdCovers={"10":[{"parts":["23993cf2654ebaa5d937f5b4ed0f.bin"],"bytes":158139},{"parts":["d490d1a1b2be87d5eea38e524d51.bin"],"bytes":215011}],"11":[{"parts":["715edf90e7fa1fc4cdba6de34cea.bin"],"bytes":142501},{"parts":["48c4e522d8f4ae30b86c34993f08.bin"],"bytes":300141}],"12":[{"parts":["c84f8ff4841bfd2a6bb77740e06b.bin"],"bytes":60588},{"parts":["265fd219a3a39d3d27184787f1a7.bin"],"bytes":249249}],"13":[{"parts":["9f5d96b490f40ee2f736e0446d7b.bin"],"bytes":67899},{"parts":["9ee79706cd470950671e8e973ade.bin"],"bytes":197702}],"14":[{"parts":["0777d1a1ba572a21f271cc2a9769.bin"],"bytes":107156},{"parts":["a00fe1e4db44e46e728479e84044.bin"],"bytes":334642}],"01":[{"parts":["0cccbda1fc8e79f351236829e71d.bin"],"bytes":225320},{"parts":["2b22294cd28b866a53d1c8136c04.bin"],"bytes":277432}],"02A":[{"parts":["2d67b8785c0f24be21dbbd5b5b1d.bin"],"bytes":184804},{"parts":["36bd9a081d417beb8e914b9790e0.bin"],"bytes":419885}],"02B":[{"parts":["2d67b8785c0f24be21dbbd5b5b1d.bin"],"bytes":184804},{"parts":["0517defd54422ca9d0306195027c.bin"],"bytes":434888}],"04A":[{"parts":["feb1eebfb2830d820cfe5d4185fc.bin"],"bytes":227236},{"parts":["63ec2389aa24d3ea877f4b39fbe9.bin"],"bytes":564158}],"04B":[{"parts":["feb1eebfb2830d820cfe5d4185fc.bin"],"bytes":227236},{"parts":["63ec2389aa24d3ea877f4b39fbe9.bin"],"bytes":564158}],"05":[{"parts":["edd6de3f80810bec16b3bbb00926.bin"],"bytes":92290},{"parts":["ce79aa967a77ac350fa8755c2b2b.bin"],"bytes":247885}],"07":[{"parts":["0012e22258150a11335bf083590c.bin"],"bytes":63105},{"parts":["7321bbe26d4ac9cb942eb1888054.bin"],"bytes":222180}]};
 function setup(s){
  let f=0,speed=1,repeating=false,muted=false,mode='both',zoom=1,dx=0,dy=0,ready=false,loading=null,run=false,frameReq,seq=0,drag=null,userplay=false;
  const fps=s.fps,N=s.frames,media=s.media,confirmed=s.status==='confirmed';
@@ -600,13 +601,17 @@ function setup(s){
   let url;
   try{
    const img=new Image();
-   img.src=mini?'data:image/jpeg;base64,'+mini:(url=URL.createObjectURL(await file(poster,undefined,'image/jpeg')));
+   const hd=hdCovers[s.id][j];
+   const raw=await openedPart(hd.parts[0],new AbortController().signal);
+   if(!key||ready||v.dataset.frame||!v.isConnected)return;
+   if(raw.byteLength!==hd.bytes)throw Error('poster');
+   img.src=url=URL.createObjectURL(new Blob([raw],{type:'image/jpeg'}));
    await img.decode();
    if(!key||ready||v.dataset.frame||!v.isConnected)return;
    v.width=img.naturalWidth;v.height=img.naturalHeight;
    v.getContext('2d',{alpha:false}).drawImage(img,0,0);
    v.dataset.poster='1';delete box.dataset.wait
-  }catch{v.posterStarted=false;if(!ready&&!v.dataset.frame)box.dataset.wait='封面未载入，可直接播放'}
+  }catch{v.posterStarted=false;if(!ready&&!v.dataset.frame){box.dataset.wait='高清封面未就绪，点击可播放'}}
   finally{if(url)URL.revokeObjectURL(url)}
  };
  return v;
@@ -906,7 +911,7 @@ function show(){
  if(window.IntersectionObserver){
  const io=new IntersectionObserver(entries=>{for(const x of entries)if(x.isIntersecting){
  const v=x.target;if(v.isConnected)v.showPoster?.()
- }},{rootMargin:'95px'});
+ }},{rootMargin:'340px'});
  for(const v of root.querySelectorAll('.vbox canvas'))io.observe(v)
  }else for(const v of root.querySelectorAll('.vbox canvas'))v.showPoster?.()
 }
