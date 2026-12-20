@@ -417,7 +417,9 @@ function scheduleWarm(ms=22){
 }
 function focusWarm(card){
  if(!pre.active)return;
- settleWarm(card.hdParts);scheduleWarm()
+ settleWarm(card.hdParts);
+ queueMicrotask(()=>{if(pre.active&&key&&cur===card&&!pre.paused&&!busy&&!document.hidden)card.prime()});
+ scheduleWarm()
 }
 function runWarm(){
  if(!pre.active||!key||!cur)return;
@@ -438,11 +440,11 @@ function runWarm(){
  pre.btn.textContent=pre.paused?'继续预载':retry?'重试预载':'暂停预载';
  pre.btn.hidden=done;pre.btn.title=pre.btn.ariaLabel=pre.btn.textContent;
  pre.box.classList.toggle('ok',groupReady&&quality);
- const msg=!navigator.onLine?'网络已断开，缓存内容仍可查看':done?'全部高清预览已就绪':busy?'正在准备下载，预载稍后继续':pre.paused?'自动预载已暂停，可逐组点播':retry?'部分高清预览未载完，可重试':!quality?'已切换画质，下载仍为原规格':groupReady?(pre.started?'当前组高清已就绪，正在预载后续镜头':'当前组高清已就绪，播放后自动预载其余镜头'):'首次打开请预留约 20 秒，就绪即可播放 · '+pct+'%';
+ const msg=!navigator.onLine?'网络已断开，缓存内容仍可查看':done?'全部高清预览已就绪':busy?'正在准备下载，预载稍后继续':pre.paused?'自动预载已暂停，可逐组点播':retry?'部分高清预览未载完，可重试':!quality?'已切换画质，下载仍为原规格':groupReady?(pre.started?'当前组高清已就绪，正在预载后续镜头':'当前组高清已就绪，播放后自动预载其余镜头'):'当前镜头优先 · 高清缓存 '+pct+'%';
  if(pre.tip.textContent!==msg)pre.tip.textContent=msg;
  if(blocked){settleWarm();return}
  if(done||retry)return;
- if(cur.fetching()){settleWarm(quality?cur.hdParts:[]);return}
+ if(cur.fetching()){settleWarm(quality?cur.hdParts:[]);scheduleWarm(200);return}
  if(!pre.started&&!quality)return;
  let free=3;for(const j of pre.inflight.values())if(j.background&&!j.ctrl.signal.aborted)free--;
  for(const id of left){
@@ -466,7 +468,7 @@ function mountWarm(){
   runWarm()
  },'preBtn');
  pre.counter=node('b','hdCount','高清 0 / '+all.length+' 组');
- pre.tip=node('span','hdTip','首次打开请预留约 20 秒，就绪即可播放');
+ pre.tip=node('span','hdTip','正在准备当前镜头');
  pre.meter=node('progress','hdBar');pre.meter.max=pre.list.length;pre.meter.value=0;pre.meter.ariaLabel='高清预览缓存进度';
  row.append(pre.counter,note,pre.btn);box.append(row,pre.tip,pre.meter);
  root.before(box);
@@ -558,7 +560,7 @@ function setup(s){
  function state(str,cls=''){if(msg.textContent!==str)msg.textContent=str;if(msg.className!=='msg '+cls)msg.className='msg '+cls}
  const nav=button(s.title,null,s.title,()=>{use(card);if(!isOff)history.replaceState(null,'',location.pathname+location.search+'#'+ticket+'/'+s.id);el.scrollIntoView({behavior:'instant',block:'start'});covers()});
  nav.prepend(node('i'));$('nav').append(nav);
- const card={el,nav,hdParts:media.mix.parts,hdSelected:()=>!lite&&!compact,fetching:()=>!!loading||streaming,buffered:()=>complete&&ready,lead:()=>s.streams?.[compact?'compact':'mix'],pause:()=>pause(),go:(t)=>go(t),step:n=>go(f+n),toggle:()=>toggle(),reset:()=>reset(),prepare:covers,cancel:()=>cancel(),stop:()=>{pause();r.removeAttribute('src');r.load()}};
+ const card={el,nav,hdParts:media.mix.parts,hdSelected:()=>!lite&&!compact,fetching:()=>!!loading||streaming,buffered:()=>complete&&ready,lead:()=>s.streams?.[compact?'compact':'mix'],pause:()=>pause(),go:(t)=>go(t),step:n=>go(f+n),toggle:()=>toggle(),reset:()=>reset(),prepare:covers,prime:()=>{if(!lite&&!compact&&!ready&&!loading)prepare().catch(()=>{})},cancel:()=>cancel(),stop:()=>{pause();r.removeAttribute('src');r.load()}};
  const modes=['both','left','right'],modesUI=modes.map((m,i)=>button(['双片','原版','完成版'][i],null,['双片同步','单看原版','单看'+s.resultTitle][i],()=>choose(m),'mode'));
  sub('.modes').append(...modesUI);
  function choose(which){mode=which;el.classList.remove('one','left','right');if(mode!='both')el.classList.add('one',mode);modesUI.forEach((bt,i)=>active(bt,modes[i]==mode));redraw()}
@@ -751,11 +753,11 @@ function setup(s){
     const secs=sb.buffered.length?sb.buffered.end(sb.buffered.length-1):0;
     if(!alive())throw Error('cancel');
     if(!entered){
-     if(!measured&&read>=Math.min(700000,meta.bytes*.50)&&secs>0){
+     if(!measured&&secs>=Math.min(.36,targetDur*.4)){
       const elapsed=(performance.now()-startAt)*.001;
       const estDuration=elapsed*meta.bytes/read;
       const risk=estDuration/targetDur;
-      bufferTarget=risk>1.1?Math.min(targetDur,Math.max(2.5,targetDur*.82)):risk>.72?Math.min(targetDur,Math.max(2.1,targetDur*.48)):1.4;
+      bufferTarget=risk>1.1?Math.min(targetDur,Math.max(.85,targetDur*(1-0.8/risk))):risk>.72 ? .78 : .34;
       measured=true;
      }
      const pct=Math.min(99,Math.floor(100*Math.max(read/meta.bytes,secs/Math.max(bufferTarget,f/fps+.32))));
@@ -874,7 +876,7 @@ function show(){
  const total=node('div','shotTotal');total.append(node('i'),'已通过 ',node('b','',String(count)),' 镜');
  total.setAttribute('aria-label','已通过，共 '+count+' 个镜头');total.dataset.count=count;
  $('.headname').append(total);
- $('#gate').hidden=true;room.hidden=false;document.title=book.title+'，'+totalShots+'个镜头制作';
+ $('#gate').hidden=true;room.hidden=false;document.title='在线 · '+book.title+'，'+totalShots+'个镜头制作';
  $('header h1').replaceChildren(book.title+'，',node('b','',String(totalShots)),'个镜头制作');
  if(!isOff&&cfg.offline!==false)$('.actions').append(button('下载审片页','down','下载审片页，含高清单片和双片',downloadPage,'line pageDownload'));else if(isOff)$('.actions').append(node('small','glow','离线审片'));
  $('.actions').append(button('','lock','锁定并忘记此设备',lockPage,'line ic lock'));
